@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Do Re Mi 練琴譜架</title>
+  <style>
+    :root {
+      --bg: #121418;
+      --surface: #1c2026;
+      --surface-2: #252b34;
+      --border: #323a46;
+      --text: #f1f5f9;
+      --text-dim: #94a3b8;
+      --accent: #38bdf8;
+      --chord: #fbbf24;
+      --danger: #f87171;
+      --success: #34d399;
+      --note-size: 24px;
+    }
+    body.light {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --text-dim: #64748b;
+      --accent: #0284c7;
+      --chord: #d97706;
+      --danger: #dc2626;
+      --success: #059669;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang HK", sans-serif;
+      overflow: hidden;
+    }
+
+    /* Layout */
+    .app { display: flex; flex-direction: column; height: 100dvh; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 10px 14px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0; flex-wrap: wrap;
+    }
+    .header-left, .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    select, input[type="text"], input[type="number"] {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 14px; outline: none;
+    }
+    select:focus, input:focus { border-color: var(--accent); }
+    button {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; font-size: 14px; font-weight: 600;
+      cursor: pointer; touch-action: manipulation;
+      transition: transform 0.05s, background 0.15s;
+    }
+    button:active { transform: scale(0.96); }
+    button.primary { background: var(--accent); color: #0b1120; border-color: transparent; }
+    button.success { background: var(--success); color: #052e16; border-color: transparent; }
+    button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+    button.active { background: var(--accent); color: #0b1120; border-color: transparent; }
+
+    /* Mode Switch */
+    .mode-tabs {
+      display: inline-flex; background: var(--surface-2);
+      border-radius: 10px; padding: 3px; border: 1px solid var(--border);
+    }
+    .mode-tabs button {
+      border: none; background: transparent; padding: 5px 12px; border-radius: 7px; font-size: 13px;
+    }
+    .mode-tabs button.active { background: var(--accent); color: #0b1120; }
+
+    /* Song Meta Bar */
+    .meta-bar {
+      display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0; flex-wrap: wrap;
+    }
+    .meta-bar input.title-input { font-size: 16px; font-weight: 700; min-width: 160px; flex: 1; }
+    .meta-group { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-dim); }
+    .stand-only { display: none; }
+    body.stand-mode .edit-only { display: none !important; }
+    body.stand-mode .stand-only { display: flex !important; }
+
+    /* Main Sheet Area */
+    main#sheet {
+      flex: 1; overflow-y: auto; padding: 20px 16px 140px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .stand-title {
+      display: none; text-align: center; margin-bottom: 24px;
+      border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    body.stand-mode .stand-title { display: block; }
+    .stand-title h1 { margin: 0 0 6px; font-size: 26px; }
+    .stand-title .sub { color: var(--text-dim); font-size: 14px; }
+
+    .phrase {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px 14px; margin-bottom: 14px;
+      transition: border-color 0.15s;
+    }
+    body.stand-mode .phrase {
+      background: transparent; border: none; border-bottom: 1px dashed var(--border);
+      border-radius: 0; padding: 14px 4px; margin-bottom: 8px;
+    }
+    .phrase.active-phrase { border-color: var(--accent); }
+    .phrase-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 8px; gap: 8px;
+    }
+    .phrase-label {
+      font-size: 13px; font-weight: 700; color: var(--accent);
+      background: transparent; border: none; padding: 2px 4px; width: 140px;
+    }
+    body.stand-mode .phrase-label { pointer-events: none; font-size: 15px; }
+    .phrase-actions { display: flex; gap: 6px; }
+    .phrase-actions button { padding: 4px 8px; font-size: 12px; }
+
+    .notes-row {
+      display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 4px;
+      min-height: 58px;
+    }
+
+    /* Individual Note Token */
+    .token {
+      position: relative; display: inline-flex; flex-direction: column;
+      align-items: center; justify-content: flex-end;
+      min-width: calc(var(--note-size) * 1.55);
+      padding: 4px 5px 6px; border-radius: 8px;
+      cursor: pointer; user-select: none;
+      border: 2px solid transparent;
+    }
+    .token.selected {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+    }
+    .token.playing {
+      background: rgba(52, 211, 153, 0.25);
+      border-color: var(--success);
+    }
+    .token-chord {
+      font-size: calc(var(--note-size) * 0.62);
+      font-weight: 800; color: var(--chord);
+      min-height: calc(var(--note-size) * 0.85);
+      line-height: 1.1; margin-bottom: 2px;
+      white-space: nowrap;
+    }
+    .token-note {
+      position: relative; font-size: var(--note-size);
+      font-weight: 700; line-height: 1.15; letter-spacing: -0.3px;
+      display: inline-flex; align-items: baseline;
+    }
+    .token-note .acc {
+      font-size: 0.65em; margin-right: 1px; color: var(--accent);
+      transform: translateY(-0.25em);
+    }
+    .token-note.oct-high::before {
+      content: "•"; position: absolute; top: -0.58em; left: 50%;
+      transform: translateX(-50%); font-size: 0.65em; color: var(--text);
+    }
+    .token-note.oct-low::after {
+      content: "•"; position: absolute; bottom: -0.58em; left: 50%;
+      transform: translateX(-50%); font-size: 0.65em; color: var(--text);
+    }
+    .token.is-bar { min-width: 18px; padding-left: 2px; padding-right: 2px; }
+    .token.is-bar .token-note { color: var(--text-dim); font-weight: 400; }
+    .token.is-dash .token-note, .token.is-rest .token-note { color: var(--text-dim); }
+
+    /* Bottom Keypad (Edit Mode) */
+    .keypad {
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+      flex-shrink: 0; display: flex; flex-direction: column; gap: 7px;
+    }
+    .kp-row { display: flex; gap: 6px; overflow-x: auto; align-items: center; }
+    .kp-row::-webkit-scrollbar { display: none; }
+    .kp-chords button {
+      padding: 6px 10px; font-size: 13px; color: var(--chord);
+      flex-shrink: 0; min-width: 44px;
+    }
+    .kp-mods button { padding: 6px 11px; font-size: 13px; flex-shrink: 0; }
+    .kp-notes {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+    }
+    .kp-notes button {
+      padding: 13px 0; font-size: 17px; font-weight: 800;
+      background: var(--surface-2);
+    }
+    .kp-utils {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    }
+    .kp-utils button { padding: 9px 0; font-size: 13px; }
+
+    /* Bottom Control Bar (Stand Mode) */
+    .stand-bar {
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+      flex-shrink: 0; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+    }
+    .stand-group { display: flex; align-items: center; gap: 8px; }
+    .wake-badge {
+      font-size: 12px; padding: 4px 8px; border-radius: 99px;
+      background: var(--surface-2); color: var(--text-dim); border: 1px solid var(--border);
+    }
+    .wake-badge.on { color: var(--success); border-color: var(--success); }
+    input[type="range"] { accent-color: var(--accent); width: 110px; }
+
+    @media (max-width: 600px) {
+      header { padding: 8px 10px; }
+      .kp-notes button { padding: 12px 0; font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Header -->
+    <header>
+      <div class="header-left">
+        <select id="songSelect" title="選擇歌曲"></select>
+        <button class="edit-only" id="btnNewSong">＋ 新歌</button>
+        <button class="edit-only danger" id="btnDelSong" title="刪除歌曲">刪</button>
+      </div>
+      <div class="header-right">
+        <div class="mode-tabs">
+          <button id="tabEdit" class="active">✏️ 寫譜</button>
+          <button id="tabStand">🎼 譜架</button>
+        </div>
+        <button id="btnPlayAll" title="試聽全首">▶ 試聽</button>
+        <button id="btnTheme" title="切換深淺色">☀️</button>
+      </div>
+    </header>
+
+    <!-- Song Meta (Edit Mode) -->
+    <div class="meta-bar edit-only">
+      <input type="text" id="songTitle" class="title-input" placeholder="輸入歌名..." />
+      <div class="meta-group">
+        <span>調號</span>
+        <select id="songKey">
+          <option value="0">C</option><option value="1">C# / Db</option>
+          <option value="2">D</option><option value="3">Eb</option>
+          <option value="4">E</option><option value="5">F</option>
+          <option value="6">F# / Gb</option><option value="7">G</option>
+          <option value="8">Ab</option><option value="9">A</option>
+          <option value="10">Bb</option><option value="11">B</option>
+        </select>
+      </div>
+      <div class="meta-group">
+        <span>BPM</span>
+        <input type="number" id="songBpm" min="40" max="200" value="90" style="width:66px;" />
+      </div>
+      <button id="btnExport" title="匯出備份">匯出</button>
+      <button id="btnImport" title="匯入備份">匯入</button>
+      <input type="file" id="importFile" accept=".json" style="display:none;" />
+    </div>
+
+    <!-- Sheet Canvas -->
+    <main id="sheet">
+      <div class="stand-title">
+        <h1 id="standTitleText"></h1>
+        <div class="sub" id="standSubText"></div>
+      </div>
+      <div id="phrasesContainer"></div>
+      <div class="edit-only" style="text-align:center; margin-top:12px;">
+        <button id="btnAddPhrase" style="width:100%; max-width:320px; padding:10px;">＋ 新增一行樂句</button>
+      </div>
+    </main>
+
+    <!-- Edit Keypad -->
+    <section class="keypad edit-only">
+      <!-- Chord Row -->
+      <div class="kp-row kp-chords" id="chordRow">
+        <span style="font-size:12px; color:var(--text-dim); flex-shrink:0;">和弦:</span>
+        <button data-chord="">清除</button>
+        <button data-chord="C">C</button>
+        <button data-chord="Dm">Dm</button>
+        <button data-chord="Em">Em</button>
+        <button data-chord="F">F</button>
+        <button data-chord="G">G</button>
+        <button data-chord="Am">Am</button>
+        <button data-chord="G7">G7</button>
+        <button data-chord="Cmaj7">Cmaj7</button>
+        <button data-chord="Fmaj7">Fmaj7</button>
+        <button data-chord="Am7">Am7</button>
+        <button data-chord="Dm7">Dm7</button>
+        <button id="btnCustomChord" style="color:var(--accent);">自訂…</button>
+      </div>
+
+      <!-- Octave & Accidental Modifiers -->
+      <div class="kp-row kp-mods">
+        <span style="font-size:12px; color:var(--text-dim);">八度:</span>
+        <button id="octLow" data-oct="-1">低音 (.)</button>
+        <button id="octMid" data-oct="0" class="active">中音</button>
+        <button id="octHigh" data-oct="1">高音 (˙)</button>
+        <span style="width:6px;"></span>
+        <button id="accSharp" data-acc="1"># 升</button>
+        <button id="accFlat" data-acc="-1">♭ 降</button>
+      </div>
+
+      <!-- Do Re Mi Keys -->
+      <div class="kp-notes">
+        <button data-note="Do">Do</button>
+        <button data-note="Re">Re</button>
+        <button data-note="Mi">Mi</button>
+        <button data-note="Fa">Fa</button>
+        <button data-note="So">So</button>
+        <button data-note="La">La</button>
+        <button data-note="Ti">Ti</button>
+      </div>
+
+      <!-- Utility Keys -->
+      <div class="kp-utils">
+        <button data-note="-">— 延長</button>
+        <button data-note="0">0 休止</button>
+        <button data-note="|">| 小節</button>
+        <button id="btnNewLine">↵ 換行</button>
+        <button id="btnBackspace" class="danger">⌫ 刪除</button>
+      </div>
+    </section>
+
+    <!-- Stand Mode Bar -->
+    <section class="stand-bar stand-only">
+      <div class="stand-group">
+        <button id="btnScrollToggle" class="primary">▶ 自動捲動</button>
+        <span style="font-size:12px; color:var(--text-dim);">速度</span>
+        <input type="range" id="scrollSpeed" min="8" max="90" value="28" />
+      </div>
+      <div class="stand-group">
+        <button id="btnFontMinus">A-</button>
+        <button id="btnFontPlus">A+</button>
+        <button id="btnTop">↑ 頂部</button>
+        <span id="wakeStatus" class="wake-badge">防熄芒待機</span>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // --- Audio Engine (Web Audio API, Offline Piano-like Synth) ---
+    let audioCtx = null;
+    const SOLFEGE_SEMITONES = { Do: 0, Re: 2, Mi: 4, Fa: 5, So: 7, La: 9, Ti: 11 };
+    const KEY_NAMES = ['C', 'C#/Db', 'D', 'Eb', 'E', 'F', 'F#/Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(noteObj, keyOffset = 0, duration = 0.55) {
+      if (!noteObj || !(noteObj.n in SOLFEGE_SEMITONES)) return;
+      ensureAudio();
+      const semi = SOLFEGE_SEMITONES[noteObj.n] + (noteObj.acc || 0) + (noteObj.oct || 0) * 12 + Number(keyOffset);
+      const midi = 60 + semi; // C4 = 60
+      const freq = 440 * Math.pow(2, (midi - 69) / 12);
+
+      const now = audioCtx.currentTime;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.28, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      // Warm electric piano blend (triangle + soft sine overtone)
+      const osc1 = audioCtx.createOscillator();
+      osc1.type = 'triangle';
+      osc1.frequency.setValueAtTime(freq, now);
+
+      const osc2 = audioCtx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq * 2, now);
+      const gain2 = audioCtx.createGain();
+      gain2.gain.setValueAtTime(0.12, now);
+
+      osc1.connect(gain);
+      osc2.connect(gain2);
+      gain2.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc1.start(now); osc2.start(now);
+      osc1.stop(now + duration + 0.05); osc2.stop(now + duration + 0.05);
+    }
+
+    // --- State & Persistence ---
+    const STORAGE_KEY = 'doremi_piano_pad_v1';
+    const DEMO_SONGS = [
+      {
+        id: 'demo-1',
+        title: '示範：卡農和弦練習 (C調)',
+        key: 0,
+        bpm: 88,
+        phrases: [
+          {
+            label: '主歌 A',
+            notes: [
+              { n: 'Mi', oct: 1, acc: 0, c: 'C' }, { n: 'Re', oct: 1, acc: 0, c: '' },
+              { n: 'Do', oct: 1, acc: 0, c: 'G' }, { n: 'Ti', oct: 0, acc: 0, c: '' },
+              { n: '|', oct: 0, acc: 0, c: '' },
+              { n: 'La', oct: 0, acc: 0, c: 'Am' }, { n: 'So', oct: 0, acc: 0, c: '' },
+              { n: 'La', oct: 0, acc: 0, c: 'Em' }, { n: 'Ti', oct: 0, acc: 0, c: '' }
+            ]
+          },
+          {
+            label: '主歌 B',
+            notes: [
+              { n: 'Do', oct: 1, acc: 0, c: 'F' }, { n: 'So', oct: 0, acc: 0, c: '' },
+              { n: 'Mi', oct: 0, acc: 0, c: 'C' }, { n: 'So', oct: 0, acc: 0, c: '' },
+              { n: '|', oct: 0, acc: 0, c: '' },
+              { n: 'La', oct: 0, acc: 0, c: 'F' }, { n: 'Do', oct: 1, acc: 0, c: '' },
+              { n: 'Re', oct: 1, acc: 0, c: 'G' }, { n: '-', oct: 0, acc: 0, c: '' }
+            ]
+          }
+        ]
+      }
+    ];
+
+    let state = {
+      songs: [],
+      currentSongId: null,
+      activePhraseIdx: 0,
+      selectedNoteIdx: null, // null means append at end of active phrase
+      octave: 0,
+      acc: 0,
+      fontSize: 24,
+      mode: 'edit',
+      light: false
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.songs) && parsed.songs.length) {
+            state.songs = parsed.songs;
+            state.currentSongId = parsed.currentSongId || parsed.songs[0].id;
+            state.fontSize = parsed.fontSize || 24;
+            state.light = !!parsed.light;
+            return;
+          }
+        }
+      } catch (e) {}
+      state.songs = JSON.parse(JSON.stringify(DEMO_SONGS));
+      state.currentSongId = state.songs[0].id;
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        songs: state.songs,
+        currentSongId: state.currentSongId,
+        fontSize: state.fontSize,
+        light: state.light
+      }));
+    }
+
+    function getSong() {
+      return state.songs.find(s => s.id === state.currentSongId) || state.songs[0];
+    }
+
+    // --- Rendering ---
+    const el = id => document.getElementById(id);
+
+    function renderAll() {
+      document.body.classList.toggle('light', state.light);
+      el('btnTheme').textContent = state.light ? '🌙' : '☀️';
+      document.documentElement.style.setProperty('--note-size', state.fontSize + 'px');
+
+      const song = getSong();
+      // Song selector
+      const sel = el('songSelect');
+      sel.innerHTML = '';
+      state.songs.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.title || '未命名歌曲';
+        if (s.id === song.id) opt.selected = true;
+        sel.appendChild(opt);
+      });
+
+      el('songTitle').value = song.title;
+      el('songKey').value = song.key;
+      el('songBpm').value = song.bpm;
+      el('standTitleText').textContent = song.title || '未命名歌曲';
+      el('standSubText').textContent = `調號：${KEY_NAMES[song.key]}  •  速度：${song.bpm} BPM`;
+
+      if (state.activePhraseIdx >= song.phrases.length) {
+        state.activePhraseIdx = Math.max(0, song.phrases.length - 1);
+      }
+
+      const container = el('phrasesContainer');
+      container.innerHTML = '';
+
+      song.phrases.forEach((phrase, pIdx) => {
+        const pDiv = document.createElement('div');
+        pDiv.className = 'phrase' + (pIdx === state.activePhraseIdx && state.mode === 'edit' ? ' active-phrase' : '');
+        pDiv.onclick = () => {
+          if (state.mode !== 'edit') return;
+          if (state.activePhraseIdx !== pIdx) {
+            state.activePhraseIdx = pIdx;
+            state.selectedNoteIdx = null;
+            renderAll();
+          }
+        };
+
+        const pHead = document.createElement('div');
+        pHead.className = 'phrase-header';
+
+        const lbl = document.createElement('input');
+        lbl.type = 'text';
+        lbl.className = 'phrase-label';
+        lbl.value = phrase.label || `第 ${pIdx + 1} 句`;
+        lbl.onclick = e => e.stopPropagation();
+        lbl.oninput = e => { phrase.label = e.target.value; saveState(); };
+        pHead.appendChild(lbl);
+
+        const acts = document.createElement('div');
+        acts.className = 'phrase-actions edit-only';
+        const btnPlayP = document.createElement('button');
+        btnPlayP.textContent = '▶ 聽呢句';
+        btnPlayP.onclick = e => { e.stopPropagation(); playPhrase(pIdx); };
+        const btnDelP = document.createElement('button');
+        btnDelP.textContent = '刪行';
+        btnDelP.className = 'danger';
+        btnDelP.onclick = e => {
+          e.stopPropagation();
+          if (song.phrases.length <= 1) { phrase.notes = []; }
+          else { song.phrases.splice(pIdx, 1); }
+          state.selectedNoteIdx = null;
+          saveState(); renderAll();
+        };
+        acts.appendChild(btnPlayP);
+        acts.appendChild(btnDelP);
+        pHead.appendChild(acts);
+        pDiv.appendChild(pHead);
+
+        const row = document.createElement('div');
+        row.className = 'notes-row';
+
+        phrase.notes.forEach((note, nIdx) => {
+          const tok = document.createElement('div');
+          tok.className = 'token';
+          tok.dataset.p = pIdx;
+          tok.dataset.n = nIdx;
+          if (note.n === '|') tok.classList.add('is-bar');
+          if (note.n === '-') tok.classList.add('is-dash');
+          if (note.n === '0') tok.classList.add('is-rest');
+          if (state.mode === 'edit' && pIdx === state.activePhraseIdx && state.selectedNoteIdx === nIdx) {
+            tok.classList.add('selected');
+          }
+
+          const chordSpan = document.createElement('div');
+          chordSpan.className = 'token-chord';
+          chordSpan.textContent = note.c || '';
+          tok.appendChild(chordSpan);
+
+          const noteSpan = document.createElement('div');
+          noteSpan.className = 'token-note';
+          if (note.oct === 1) noteSpan.classList.add('oct-high');
+          if (note.oct === -1) noteSpan.classList.add('oct-low');
+
+          if (note.acc === 1 || note.acc === -1) {
+            const accSpan = document.createElement('span');
+            accSpan.className = 'acc';
+            accSpan.textContent = note.acc === 1 ? '#' : '♭';
+            noteSpan.appendChild(accSpan);
+          }
+          noteSpan.appendChild(document.createTextNode(note.n));
+          tok.appendChild(noteSpan);
+
+          tok.onclick = e => {
+            e.stopPropagation();
+            if (state.mode === 'stand') {
+              playTone(note, song.key, 0.5);
+              return;
+            }
+            state.activePhraseIdx = pIdx;
+            state.selectedNoteIdx = (state.selectedNoteIdx === nIdx) ? null : nIdx;
+            playTone(note, song.key, 0.45);
+            renderAll();
+          };
+          row.appendChild(tok);
+        });
+
+        pDiv.appendChild(row);
+        container.appendChild(pDiv);
+      });
+    }
+
+    // --- Editing Actions ---
+    function insertNote(noteName) {
+      const song = getSong();
+      const phrase = song.phrases[state.activePhraseIdx];
+      const isSpecial = ['-', '0', '|'].includes(noteName);
+      const newNote = {
+        n: noteName,
+        oct: isSpecial ? 0 : state.octave,
+        acc: isSpecial ? 0 : state.acc,
+        c: ''
+      };
+
+      if (state.selectedNoteIdx !== null) {
+        phrase.notes.splice(state.selectedNoteIdx + 1, 0, newNote);
+        state.selectedNoteIdx += 1;
+      } else {
+        phrase.notes.push(newNote);
+      }
+
+      if (!isSpecial) playTone(newNote, song.key, 0.45);
+      // Reset accidental after one note (natural music entry feel)
+      state.acc = 0;
+      updateModButtons();
+      saveState();
+      renderAll();
+    }
+
+    function applyChord(chordText) {
+      const song = getSong();
+      const phrase = song.phrases[state.activePhraseIdx];
+      if (!phrase.notes.length) return;
+      const idx = state.selectedNoteIdx !== null ? state.selectedNoteIdx : phrase.notes.length - 1;
+      phrase.notes[idx].c = chordText;
+      saveState();
+      renderAll();
+    }
+
+    function backspace() {
+      const song = getSong();
+      const phrase = song.phrases[state.activePhraseIdx];
+      if (!phrase.notes.length) return;
+      if (state.selectedNoteIdx !== null) {
+        phrase.notes.splice(state.selectedNoteIdx, 1);
+        state.selectedNoteIdx = state.selectedNoteIdx > 0 ? state.selectedNoteIdx - 1 : null;
+      } else {
+        phrase.notes.pop();
+      }
+      saveState();
+      renderAll();
+    }
+
+    function addPhrase() {
+      const song = getSong();
+      song.phrases.push({ label: `第 ${song.phrases.length + 1} 句`, notes: [] });
+      state.activePhraseIdx = song.phrases.length - 1;
+      state.selectedNoteIdx = null;
+      saveState();
+      renderAll();
+      el('sheet').scrollTop = el('sheet').scrollHeight;
+    }
+
+    function updateModButtons() {
+      document.querySelectorAll('[data-oct]').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.oct) === state.octave);
+      });
+      el('accSharp').classList.toggle('active', state.acc === 1);
+      el('accFlat').classList.toggle('active', state.acc === -1);
+    }
+
+    // --- Playback Engine ---
+    let playTimers = [];
+    let isPlaying = false;
+
+    function stopPlayback() {
+      playTimers.forEach(t => clearTimeout(t));
+      playTimers = [];
+      isPlaying = false;
+      el('btnPlayAll').textContent = '▶ 試聽';
+      document.querySelectorAll('.token.playing').forEach(t => t.classList.remove('playing'));
+    }
+
+    function scheduleNotes(items) {
+      stopPlayback();
+      if (!items.length) return;
+      isPlaying = true;
+      el('btnPlayAll').textContent = '⏹ 停止';
+      const song = getSong();
+      const beatMs = (60 / (Number(song.bpm) || 90)) * 1000;
+      let elapsed = 0;
+
+      items.forEach((item, idx) => {
+        const { note, pIdx, nIdx } = item;
+        if (note.n === '|') return;
+        const t = setTimeout(() => {
+          document.querySelectorAll('.token.playing').forEach(x => x.classList.remove('playing'));
+          const dom = document.querySelector(`.token[data-p="${pIdx}"][data-n="${nIdx}"]`);
+          if (dom) dom.classList.add('playing');
+          if (note.n !== '-' && note.n !== '0') {
+            // Check how many '-' dashes follow for sustain duration
+            let extraBeats = 0;
+            for (let k = idx + 1; k < items.length; k++) {
+              if (items[k].note.n === '-') extraBeats++;
+              else if (items[k].note.n !== '|') break;
+            }
+            playTone(note, song.key, ((1 + extraBeats) * beatMs) / 1000 * 0.95);
+          }
+        }, elapsed);
+        playTimers.push(t);
+        elapsed += beatMs;
+      });
+
+      playTimers.push(setTimeout(stopPlayback, elapsed + 100));
+    }
+
+    function playPhrase(pIdx) {
+      const song = getSong();
+      const items = song.phrases[pIdx].notes.map((note, nIdx) => ({ note, pIdx, nIdx }));
+      scheduleNotes(items);
+    }
+
+    function playAll() {
+      if (isPlaying) { stopPlayback(); return; }
+      const song = getSong();
+      const items = [];
+      song.phrases.forEach((p, pIdx) => {
+        p.notes.forEach((note, nIdx) => items.push({ note, pIdx, nIdx }));
+      });
+      scheduleNotes(items);
+    }
+
+    // --- Stand Mode: Screen Wake Lock & Auto-Scroll ---
+    let wakeLock = null;
+    async function requestWakeLock() {
+      const badge = el('wakeStatus');
+      if (!('wakeLock' in navigator)) {
+        badge.textContent = '此瀏覽器不支援防熄芒';
+        return;
+      }
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        badge.textContent = '☀️ 防熄芒已開啟';
+        badge.classList.add('on');
+        wakeLock.addEventListener('release', () => {
+          badge.textContent = '防熄芒待機';
+          badge.classList.remove('on');
+        });
+      } catch (e) {
+        badge.textContent = '防熄芒未啟用';
+        badge.classList.remove('on');
+      }
+    }
+
+    function releaseWakeLock() {
+      if (wakeLock) { wakeLock.release(); wakeLock = null; }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.mode === 'stand') {
+        requestWakeLock();
+      }
+    });
+
+    let scrolling = false;
+    let scrollRaf = null;
+    let lastTime = 0;
+    let scrollAcc = 0;
+
+    function toggleScroll(forceStop = false) {
+      if (scrolling || forceStop) {
+        scrolling = false;
+        if (scrollRaf) cancelAnimationFrame(scrollRaf);
+        el('btnScrollToggle').textContent = '▶ 自動捲動';
+        el('btnScrollToggle').classList.remove('success');
+        el('btnScrollToggle').classList.add('primary');
+        return;
+      }
+      scrolling = true;
+      lastTime = performance.now();
+      scrollAcc = 0;
+      el('btnScrollToggle').textContent = '⏸ 暫停捲動';
+      el('btnScrollToggle').classList.remove('primary');
+      el('btnScrollToggle').classList.add('success');
+
+      const sheet = el('sheet');
+      function step(now) {
+        if (!scrolling) return;
+        const dt = (now - lastTime) / 1000;
+        lastTime = now;
+        const pxPerSec = Number(el('scrollSpeed').value);
+        scrollAcc += pxPerSec * dt;
+        if (scrollAcc >= 1) {
+          const move = Math.floor(scrollAcc);
+          sheet.scrollTop += move;
+          scrollAcc -= move;
+        }
+        if (sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 2) {
+          toggleScroll(true);
+          return;
+        }
+        scrollRaf = requestAnimationFrame(step);
+      }
+      scrollRaf = requestAnimationFrame(step);
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.body.classList.toggle('stand-mode', mode === 'stand');
+      el('tabEdit').classList.toggle('active', mode === 'edit');
+      el('tabStand').classList.toggle('active', mode === 'stand');
+      if (mode === 'stand') {
+        requestWakeLock();
+      } else {
+        toggleScroll(true);
+        releaseWakeLock();
+      }
+      renderAll();
+    }
+
+    // --- Event Wiring ---
+    el('tabEdit').onclick = () => setMode('edit');
+    el('tabStand').onclick = () => setMode('stand');
+    el('btnPlayAll').onclick = playAll;
+    el('btnTheme').onclick = () => { state.light = !state.light; saveState(); renderAll(); };
+
+    el('songSelect').onchange = e => {
+      stopPlayback();
+      state.currentSongId = e.target.value;
+      state.activePhraseIdx = 0;
+      state.selectedNoteIdx = null;
+      saveState(); renderAll();
+    };
+    el('songTitle').oninput = e => { getSong().title = e.target.value; saveState(); renderAll(); };
+    el('songKey').onchange = e => { getSong().key = Number(e.target.value); saveState(); renderAll(); };
+    el('songBpm').oninput = e => { getSong().bpm = Number(e.target.value) || 90; saveState(); };
+
+    el('btnNewSong').onclick = () => {
+      const id = 'song-' + Date.now();
+      state.songs.unshift({
+        id, title: '新歌曲', key: 0, bpm: 90,
+        phrases: [{ label: '第 1 句', notes: [] }]
+      });
+      state.currentSongId = id;
+      state.activePhraseIdx = 0;
+      state.selectedNoteIdx = null;
+      saveState(); renderAll();
+    };
+    el('btnDelSong').onclick = () => {
+      if (state.songs.length <= 1) { alert('最少要保留一首歌'); return; }
+      if (!confirm(`確定刪除「${getSong().title}」？`)) return;
+      state.songs = state.songs.filter(s => s.id !== state.currentSongId);
+      state.currentSongId = state.songs[0].id;
+      saveState(); renderAll();
+    };
+
+    // Keypad
+    document.querySelectorAll('[data-note]').forEach(b => {
+      b.onclick = () => insertNote(b.dataset.note);
+    });
+    document.querySelectorAll('[data-chord]').forEach(b => {
+      b.onclick = () => applyChord(b.dataset.chord);
+    });
+    el('btnCustomChord').onclick = () => {
+      const c = prompt('輸入和弦名稱（例如 Bm7、F/G、Cadd9）：');
+      if (c !== null) applyChord(c.trim());
+    };
+    document.querySelectorAll('[data-oct]').forEach(b => {
+      b.onclick = () => { state.octave = Number(b.dataset.oct); updateModButtons(); };
+    });
+    el('accSharp').onclick = () => { state.acc = state.acc === 1 ? 0 : 1; updateModButtons(); };
+    el('accFlat').onclick = () => { state.acc = state.acc === -1 ? 0 : -1; updateModButtons(); };
+    el('btnBackspace').onclick = backspace;
+    el('btnNewLine').onclick = addPhrase;
+    el('btnAddPhrase').onclick = addPhrase;
+
+    // Stand controls
+    el('btnScrollToggle').onclick = () => toggleScroll(false);
+    el('btnFontPlus').onclick = () => { state.fontSize = Math.min(44, state.fontSize + 3); saveState(); renderAll(); };
+    el('btnFontMinus').onclick = () => { state.fontSize = Math.max(16, state.fontSize - 3); saveState(); renderAll(); };
+    el('btnTop').onclick = () => { el('sheet').scrollTo({ top: 0, behavior: 'smooth' }); };
+
+    // Backup Export / Import
+    el('btnExport').onclick = () => {
+      const blob = new Blob([JSON.stringify(state.songs, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `doremi-songs-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    };
+    el('btnImport').onclick = () => el('importFile').click();
+    el('importFile').onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = JSON.parse(reader.result);
+          if (Array.isArray(imported) && imported.length) {
+            state.songs = imported;
+            state.currentSongId = imported[0].id;
+            saveState(); renderAll();
+            alert('匯入成功！');
+          }
+        } catch { alert('檔案格式唔正確'); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+
+    // Init
+    loadState();
+    updateModButtons();
+    renderAll();
+  </script>
+</body>
+</html>
